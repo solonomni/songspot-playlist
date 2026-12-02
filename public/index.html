@@ -31,7 +31,7 @@
     <section class="screen" id="screen-home" data-active>
       <div class="hero">
         <h1>Name it in <span class="mono-tag">0.1s</span>.<br />From <em>your</em> playlist.</h1>
-        <p class="lede">Paste a public Spotify playlist or album. You hear a tenth of a second. Miss or skip and the clip grows — 0.5s, 2s, 8s, 15s — while your points shrink.</p>
+        <p class="lede">Paste a public Spotify playlist or album, then clear 5 levels — Easy to Impossible. Each level is one song starting at a tenth of a second. Miss or skip and the clip grows — 0.5s, 2s, 8s, 15s — while your points shrink.</p>
       </div>
 
       <form class="link-form" id="link-form" autocomplete="off">
@@ -61,23 +61,9 @@
 
         <div class="options">
           <div class="option">
-            <p class="option-label" id="lbl-diff">Difficulty</p>
-            <div class="segmented" role="radiogroup" aria-labelledby="lbl-diff" id="difficulty">
-              <button type="button" role="radio" data-value="easy">Easy</button>
-              <button type="button" role="radio" data-value="normal" aria-checked="true">Normal</button>
-              <button type="button" role="radio" data-value="hard">Hard</button>
-              <button type="button" role="radio" data-value="impossible">Impossible</button>
-            </div>
-            <p class="option-hint" id="diff-hint"></p>
-          </div>
-          <div class="option">
-            <p class="option-label" id="lbl-rounds">Songs</p>
-            <div class="segmented" role="radiogroup" aria-labelledby="lbl-rounds" id="rounds">
-              <button type="button" role="radio" data-value="5">5</button>
-              <button type="button" role="radio" data-value="10" aria-checked="true">10</button>
-              <button type="button" role="radio" data-value="20">20</button>
-              <button type="button" role="radio" data-value="all">All</button>
-            </div>
+            <p class="option-label">5 levels · one song each</p>
+            <ol class="level-path" id="setup-levels"></ol>
+            <p class="option-hint">Every level starts at 0.1s. Miss or skip and you hear more of the same song (0.5s → 2s → 8s → 15s). Name it to pass the level; run out of clips and you retry the level with a new song.</p>
             <p class="option-hint" id="best-hint"></p>
           </div>
         </div>
@@ -89,10 +75,11 @@
     <!-- ============ GAME ============ -->
     <section class="screen" id="screen-game">
       <div class="hud">
-        <div class="hud-item"><span class="hud-label">Song</span><span class="hud-value" id="hud-round">1/10</span></div>
+        <div class="hud-item"><span class="hud-label">Level</span><span class="hud-value" id="hud-round">Easy</span></div>
         <div class="hud-item hud-score"><span class="hud-label">Score</span><span class="hud-value" id="hud-score">0</span></div>
-        <div class="hud-item"><span class="hud-label">Streak</span><span class="hud-value" id="hud-streak">0</span></div>
+        <div class="hud-item"><span class="hud-label">Retries</span><span class="hud-value" id="hud-retries">0</span></div>
       </div>
+      <ol class="level-path" id="level-path" aria-label="Level progress"></ol>
 
       <div class="stage surface" id="stage">
         <div class="player">
@@ -121,6 +108,7 @@
 
         <!-- reveal -->
         <div class="reveal" id="reveal" hidden>
+          <p class="reveal-banner" id="reveal-banner"></p>
           <div class="reveal-art-wrap">
             <img class="reveal-art" id="reveal-art" alt="" />
             <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -149,8 +137,8 @@
         </div>
         <p class="sum-badge" id="sum-badge"></p>
         <div class="sum-stats">
-          <div><span class="hud-label">Correct</span><span class="hud-value" id="sum-correct">0/0</span></div>
-          <div><span class="hud-label">Best streak</span><span class="hud-value" id="sum-streak">0</span></div>
+          <div><span class="hud-label">Levels</span><span class="hud-value" id="sum-correct">0/0</span></div>
+          <div><span class="hud-label">Retries</span><span class="hud-value" id="sum-streak">0</span></div>
           <div><span class="hud-label">Avg. clip</span><span class="hud-value" id="sum-avg">—</span></div>
         </div>
         <ol class="sum-list" id="sum-list"></ol>

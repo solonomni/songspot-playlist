@@ -49,20 +49,18 @@ The local server serves `public/` and runs the Worker's code at `/api/playlist`,
 ## How to play
 
 1. Paste a Spotify playlist/album link (or a `spotify.link` share link) and hit **Load**.
-2. Pick a difficulty and the number of songs, then **Start**.
-3. You hear 0.1s. Search the playlist and guess, or **Skip** to hear more (0.5s → 2s → 8s → 15s). The earlier you guess, the more points you get.
+2. Hit **Start**. A game is 5 levels: **Easy → Medium → Hard → Expert → Impossible**, one song per level.
+3. Every level starts at 0.1s. Search the playlist and guess, or **Skip**.
+   - **Wrong guess or skip:** you stay on the same level and hear more of the same song (0.5s → 2s → 8s → 15s).
+   - **Right guess:** *Level passed!* Hit **Next level** for a new song on the next level.
+   - **Out of clips** (missed at 15s): *Level failed*. Hit **Retry level** for a new song on the same level.
 
-| Difficulty | Clip lengths | Points |
-|---|---|---|
-| Easy | 1 · 2 · 4 · 8 · 15s | 1000 → 150 |
-| Normal | 0.1 · 0.5 · 2 · 8 · 15s | 1000 → 100 |
-| Hard | 0.1 · 0.5 · 2s | 1000 → 300 |
-| Impossible | 0.1s, one shot | 1500 |
+Points per level by clip: 0.1s = 1000 · 0.5s = 700 · 2s = 450 · 8s = 250 · 15s = 100 (max 5,000 per game).
 
 **Shortcuts:**
 - `Space` replays the clip (when the search box is empty).
 - `↑/↓` + `Enter` pick a suggestion.
-- `Enter` submits your guess, and moves to the next song from the answer screen.
+- `Enter` submits your guess, and continues from the level passed/failed screen.
 
 To share a ready-to-play link, add `?list=<spotify url>` to the site URL.
 

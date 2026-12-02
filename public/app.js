@@ -4,25 +4,23 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
-const DIFFICULTIES = {
-  easy:       { stages: [1, 2, 4, 8, 15],     points: [1000, 750, 500, 300, 150], hint: 'Starts at 1 second · 5 tries' },
-  normal:     { stages: [0.1, 0.5, 2, 8, 15], points: [1000, 700, 450, 250, 100], hint: 'The classic — 0.1s up to 15s · 5 tries' },
-  hard:       { stages: [0.1, 0.5, 2],        points: [1000, 600, 300],           hint: 'Tops out at 2 seconds · 3 tries' },
-  impossible: { stages: [0.1],                points: [1500],                     hint: 'One shot. A tenth of a second.' },
-};
+// Songspot-style ladder: 5 levels, one song each. Every level uses the same
+// clip progression; a miss/skip reveals more of the same song, a correct
+// guess passes the level and the next level brings a new song.
+const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert', 'Impossible'];
+const STAGES = [0.1, 0.5, 2, 8, 15];
+const POINTS = [1000, 700, 450, 250, 100];
 
 const state = {
   playlist: null,
-  difficulty: 'normal',
-  rounds: '10',
-  queue: [],
+  queue: [],         // shuffled songs not yet played this run
   pool: [],          // all tracks available for guessing (suggestions)
-  round: 0,
+  track: null,       // song for the current attempt at this level
+  level: 0,          // index into LEVELS
   stage: 0,
   attempts: [],
   score: 0,
-  streak: 0,
-  bestStreak: 0,
+  retries: 0,        // levels failed (ran out of clips) and retried
   results: [],
   phase: 'idle',     // idle | loading | guessing | reveal
   selected: null,
@@ -45,8 +43,8 @@ const displayTitle = (s) => {
 const fmtSec = (s) => (s < 1 ? s.toFixed(1) : String(+s.toFixed(1))) + 's';
 const fmtNum = (n) => n.toLocaleString('en-US');
 const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const diff = () => DIFFICULTIES[state.difficulty];
-const current = () => state.queue[state.round];
+const diff = () => ({ stages: STAGES, points: POINTS });
+const current = () => state.track;
 
 let toastTimer;
 function toast(msg) {
@@ -230,28 +228,24 @@ function renderSetup() {
   $('#pl-name').textContent = p.name;
   const missing = p.tracks.length - playable;
   $('#pl-info').textContent = `${p.owner ? p.owner + ' · ' : ''}${playable} playable song${playable === 1 ? '' : 's'}${missing ? ` · ${missing} without preview` : ''}`;
-  $$('#rounds button').forEach((b) => {
-    const n = b.dataset.value;
-    b.disabled = n !== 'all' && Number(n) > playable && n !== '5';
-  });
-  if (state.rounds !== 'all' && Number(state.rounds) > playable) setSegment('rounds', playable >= 5 ? '5' : 'all');
   $('#setup').hidden = false;
   updateHints();
   $('#start-btn').focus({ preventScroll: true });
   $('#setup').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-function setSegment(group, value) {
-  state[group === 'difficulty' ? 'difficulty' : 'rounds'] = value;
-  $$(`#${group} button`).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === value)));
-  updateHints();
-}
-
-const bestKey = () => `ssp:best:${state.playlist?.id}:${state.difficulty}:${state.rounds}`;
+const bestKey = () => `ssp:best:${state.playlist?.id}:levels`;
 function updateHints() {
-  $('#diff-hint').textContent = diff().hint;
   const best = state.playlist ? Number(localStorage.getItem(bestKey()) || 0) : 0;
   $('#best-hint').textContent = best ? `Your best here: ${fmtNum(best)}` : '';
+}
+
+/** The Easy → Impossible ladder. `passed` = levels cleared, `at` = current level (-1 for none). */
+function renderLevelPath(el, passed, at) {
+  el.innerHTML = LEVELS.map((name, i) => {
+    const cls = i < passed ? 'passed' : i === at ? 'current' : '';
+    return `<li class="lvl ${cls}"><span class="lvl-num">${i < passed ? '✓' : i + 1}</span><span class="lvl-name">${name}</span></li>`;
+  }).join('');
 }
 
 /* ===================================================================
@@ -260,14 +254,21 @@ function updateHints() {
 function startGame() {
   audio.ensure();
   const p = state.playlist;
-  const playable = shuffle(dedupe(p.tracks.filter((t) => t.preview)));
-  const n = state.rounds === 'all' ? playable.length : Math.min(Number(state.rounds), playable.length);
-  state.queue = playable.slice(0, n);
+  state.queue = shuffle(dedupe(p.tracks.filter((t) => t.preview)));
   state.pool = dedupe(p.tracks);
-  Object.assign(state, { round: 0, score: 0, streak: 0, bestStreak: 0, results: [] });
+  Object.assign(state, { level: 0, score: 0, retries: 0, results: [], track: null });
   $('#hud-score').textContent = '0';
-  $('#hud-streak').textContent = '0';
   show('game');
+  nextSong();
+}
+
+/** Pull a new song for the current level (first try or a retry). */
+function nextSong() {
+  if (!state.queue.length) {
+    toast('Out of songs in this playlist');
+    return endGame();
+  }
+  state.track = state.queue.shift();
   startRound();
 }
 
@@ -285,7 +286,9 @@ async function startRound() {
   const track = current();
   Object.assign(state, { stage: 0, attempts: [], selected: null, phase: 'loading' });
   $('#reveal').hidden = true;
-  $('#hud-round').textContent = `${state.round + 1}/${state.queue.length}`;
+  $('#hud-round').textContent = LEVELS[state.level];
+  $('#hud-retries').textContent = state.retries;
+  renderLevelPath($('#level-path'), state.level, state.level);
   $('#guess-input').value = '';
   $('#guess-input').disabled = false;
   closeSuggestions();
@@ -299,15 +302,13 @@ async function startRound() {
     await audio.load(track);
   } catch {
     btn.classList.remove('is-loading');
-    toast(`Couldn’t load “${displayTitle(track.title)}” — skipping it`);
-    state.queue.splice(state.round, 1);
-    if (state.round >= state.queue.length) return endGame();
-    return startRound();
+    toast(`Couldn’t load “${displayTitle(track.title)}” — trying another song`);
+    return nextSong();
   }
   if (current() !== track) return; // user moved on
   btn.classList.remove('is-loading');
   state.phase = 'guessing';
-  const next = state.queue[state.round + 1];
+  const next = state.queue[0];
   if (next) audio.load(next).catch(() => {});
   playClip();
   if (matchMedia('(hover: hover)').matches) $('#guess-input').focus({ preventScroll: true });
@@ -428,28 +429,35 @@ async function finishRound(correct) {
 
   const track = current();
   const d = diff();
+  const lvl = state.level;
   const points = correct ? d.points[state.stage] : 0;
   state.score += points;
-  state.streak = correct ? state.streak + 1 : 0;
-  state.bestStreak = Math.max(state.bestStreak, state.streak);
-  state.results.push({ track, correct, stage: state.stage, seconds: correct ? d.stages[state.stage] : null, points });
+  state.results.push({ track, correct, level: lvl, stage: state.stage, seconds: correct ? d.stages[state.stage] : null, points });
 
   const scoreEl = $('#hud-score');
   animateNumber(scoreEl, state.score - points, state.score);
   if (points) { scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
-  $('#hud-streak').textContent = state.streak;
+  renderLevelPath($('#level-path'), correct ? lvl + 1 : lvl, correct ? -1 : lvl);
 
-  // Reveal card
+  // Level passed / failed card
+  const last = lvl + 1 >= LEVELS.length;
+  const banner = $('#reveal-banner');
+  banner.className = 'reveal-banner ' + (correct ? 'good' : 'bad');
+  banner.innerHTML = correct
+    ? `<span>Level ${lvl + 1} · ${LEVELS[lvl]}</span><strong>${last ? 'All levels cleared!' : 'Level passed!'}</strong>`
+    : `<span>Level ${lvl + 1} · ${LEVELS[lvl]}</span><strong>Level failed</strong>`;
   const verdict = $('#reveal-verdict');
   verdict.className = 'reveal-verdict ' + (correct ? 'good' : 'bad');
-  verdict.textContent = correct ? `Got it in ${fmtSec(d.stages[state.stage])}` : 'Missed it';
+  verdict.textContent = correct ? `Got it in ${fmtSec(d.stages[state.stage])}` : 'Out of clips — it was';
   $('#reveal-title').textContent = displayTitle(track.title);
   $('#reveal-artist').textContent = track.artist;
   const pts = $('#reveal-points');
   pts.textContent = correct ? `+${fmtNum(points)}` : '+0';
   pts.classList.toggle('zero', !correct);
   $('#reveal-open').href = `https://open.spotify.com/track/${track.id}`;
-  $('#next-btn').innerHTML = state.round + 1 >= state.queue.length ? 'See results <kbd>↵</kbd>' : 'Next song <kbd>↵</kbd>';
+  $('#next-btn').innerHTML = !correct
+    ? 'Retry level <kbd>↵</kbd>'
+    : last ? 'See results <kbd>↵</kbd>' : `Next level: ${LEVELS[lvl + 1]} <kbd>↵</kbd>`;
   const art = $('#reveal-art');
   art.removeAttribute('src');
   const reveal = $('#reveal');
@@ -478,13 +486,18 @@ function resolveArt(track) {
   return artPromises.get(track.id);
 }
 
+/** Continue from the level card: next level on a pass, same level (new song) on a fail. */
 function nextRound() {
   if (state.phase !== 'reveal') return;
   audio.stop();
   $('#reveal').classList.remove('is-playing');
-  state.round++;
-  if (state.round >= state.queue.length) return endGame();
-  startRound();
+  if (state.results.at(-1).correct) {
+    state.level++;
+    if (state.level >= LEVELS.length) return endGame();
+  } else {
+    state.retries++;
+  }
+  nextSong();
 }
 
 function animateNumber(el, from, to) {
@@ -505,25 +518,23 @@ function endGame() {
   state.phase = 'idle';
   audio.stop();
   const d = diff();
-  const total = state.results.length;
-  const max = total * d.points[0];
+  const max = LEVELS.length * d.points[0];
   const correct = state.results.filter((r) => r.correct);
-  const pct = max ? state.score / max : 0;
+  const cleared = correct.length;
+  const n = state.retries;
 
-  $('#sum-playlist').textContent = `${state.playlist.name} · ${state.difficulty}`;
+  $('#sum-playlist').textContent = `${state.playlist.name} · ${cleared}/${LEVELS.length} levels`;
   animateNumber($('#sum-score'), 0, state.score);
   $('#sum-max').textContent = `/ ${fmtNum(max)}`;
-  $('#sum-correct').textContent = `${correct.length}/${total}`;
-  $('#sum-streak').textContent = state.bestStreak;
+  $('#sum-correct').textContent = `${cleared}/${LEVELS.length}`;
+  $('#sum-streak').textContent = n;
   $('#sum-avg').textContent = correct.length ? fmtSec(correct.reduce((a, r) => a + r.seconds, 0) / correct.length) : '—';
 
   const prevBest = Number(localStorage.getItem(bestKey()) || 0);
   let badge =
-    pct >= 0.9 ? 'Golden ears. Absolutely unreal.' :
-    pct >= 0.7 ? 'You know this playlist inside out.' :
-    pct >= 0.45 ? 'Solid ears — run it back.' :
-    pct >= 0.2 ? 'Getting there. Intros are everything.' :
-    'Rough one. Try Easy and work your way down.';
+    cleared === LEVELS.length && n === 0 ? 'Flawless — every level on the first song.' :
+    cleared === LEVELS.length ? `All ${LEVELS.length} levels cleared with ${n} retr${n === 1 ? 'y' : 'ies'}.` :
+    `Reached ${LEVELS[Math.min(state.level, LEVELS.length - 1)]} before the playlist ran out of songs.`;
   if (state.score > prevBest && state.score > 0) {
     localStorage.setItem(bestKey(), state.score);
     badge = prevBest ? `New best — up from ${fmtNum(prevBest)}!` : `${badge} New personal best.`;
@@ -533,8 +544,8 @@ function endGame() {
   $('#sum-list').innerHTML = state.results.map((r, i) => `
     <li style="animation-delay:${Math.min(i, 20) * 40}ms">
       <img src="${esc(r.track.art || state.playlist.cover || '')}" alt="" loading="lazy" />
-      <div class="t"><b>${esc(displayTitle(r.track.title))}</b><span>${esc(r.track.artist)}</span></div>
-      <div class="p ${r.correct ? 'good' : 'bad'}">${r.correct ? '+' + fmtNum(r.points) : 'miss'}<small>${r.correct ? fmtSec(r.seconds) : '—'}</small></div>
+      <div class="t"><b>${esc(displayTitle(r.track.title))}</b><span>${LEVELS[r.level]} · ${esc(r.track.artist)}</span></div>
+      <div class="p ${r.correct ? 'good' : 'bad'}">${r.correct ? '+' + fmtNum(r.points) : 'failed'}<small>${r.correct ? fmtSec(r.seconds) : '—'}</small></div>
     </li>`).join('');
   show('summary');
 }
@@ -625,10 +636,7 @@ function init() {
     const v = $('#playlist-url').value;
     if (/spotify/.test(v)) loadPlaylist(v);
   }));
-  ['difficulty', 'rounds'].forEach((g) => $(`#${g}`).addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b && !b.disabled) setSegment(g, b.dataset.value);
-  }));
+  renderLevelPath($('#setup-levels'), 0, -1);
   $('#start-btn').addEventListener('click', startGame);
 
   // Game
