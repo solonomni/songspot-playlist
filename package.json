@@ -1,0 +1,14 @@
+{
+  "name": "songspot-playlist",
+  "version": "1.0.0",
+  "description": "Guess-the-song in 0.1 seconds, using songs from any public Spotify playlist or album.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

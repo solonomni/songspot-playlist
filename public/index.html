@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Songspot · Playlist Mode — Guess the song in 0.1 seconds</title>
+  <meta name="description" content="Paste any public Spotify playlist and guess its songs from a 0.1-second clip. Miss or skip and the clip grows: 0.5s, 2s, 8s, 15s." />
+  <meta name="theme-color" content="#0f0e0d" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23ff5b2e'/><path d='M12 9v14l11-7z' fill='%230f0e0d'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" id="brand-link" aria-label="Songspot home">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+      <span class="brand-name">songspot</span><span class="brand-sub">playlist mode</span>
+    </a>
+    <div class="topbar-right">
+      <label class="volume" for="volume" title="Volume">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" />
+      </label>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- ============ HOME ============ -->
+    <section class="screen" id="screen-home" data-active>
+      <div class="hero">
+        <h1>Name it in <span class="mono-tag">0.1s</span>.<br />From <em>your</em> playlist.</h1>
+        <p class="lede">Paste a public Spotify playlist or album. You hear a tenth of a second. Miss or skip and the clip grows — 0.5s, 2s, 8s, 15s — while your points shrink.</p>
+      </div>
+
+      <form class="link-form" id="link-form" autocomplete="off">
+        <div class="link-field">
+          <svg class="spotify-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-8.9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.2.9zm1.2-2.7a.8.8 0 0 1-1.1.3c-2.7-1.7-6.9-2.2-10.1-1.2a.8.8 0 1 1-.5-1.5c3.7-1.1 8.3-.6 11.4 1.3.4.2.5.7.3 1.1zm.1-2.8C14.7 9 9.4 8.8 6.3 9.7a1 1 0 1 1-.6-1.8c3.5-1.1 9.4-.9 13.1 1.3a1 1 0 0 1-.9 1.7z"/></svg>
+          <input id="playlist-url" type="text" inputmode="url" placeholder="https://open.spotify.com/playlist/…" aria-label="Spotify playlist link" spellcheck="false" />
+          <button class="btn btn-primary" id="load-btn" type="submit"><span>Load</span></button>
+        </div>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <div class="examples">
+          <span class="examples-label">Or try</span>
+          <button type="button" class="chip" data-example="https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M">Today’s Top Hits</button>
+          <button type="button" class="chip" data-example="https://open.spotify.com/playlist/37i9dQZF1DX5Ejj0EkURtP">All Out 2010s</button>
+          <button type="button" class="chip" data-example="https://open.spotify.com/playlist/37i9dQZF1DX4o1oenSJRJd">All Out 2000s</button>
+        </div>
+      </form>
+
+      <div class="setup surface" id="setup" hidden>
+        <div class="pl-card">
+          <img id="pl-cover" class="pl-cover" alt="" />
+          <div class="pl-meta">
+            <p class="eyebrow" id="pl-type">Playlist</p>
+            <h2 id="pl-name"></h2>
+            <p class="muted" id="pl-info"></p>
+          </div>
+        </div>
+
+        <div class="options">
+          <div class="option">
+            <p class="option-label" id="lbl-diff">Difficulty</p>
+            <div class="segmented" role="radiogroup" aria-labelledby="lbl-diff" id="difficulty">
+              <button type="button" role="radio" data-value="easy">Easy</button>
+              <button type="button" role="radio" data-value="normal" aria-checked="true">Normal</button>
+              <button type="button" role="radio" data-value="hard">Hard</button>
+              <button type="button" role="radio" data-value="impossible">Impossible</button>
+            </div>
+            <p class="option-hint" id="diff-hint"></p>
+          </div>
+          <div class="option">
+            <p class="option-label" id="lbl-rounds">Songs</p>
+            <div class="segmented" role="radiogroup" aria-labelledby="lbl-rounds" id="rounds">
+              <button type="button" role="radio" data-value="5">5</button>
+              <button type="button" role="radio" data-value="10" aria-checked="true">10</button>
+              <button type="button" role="radio" data-value="20">20</button>
+              <button type="button" role="radio" data-value="all">All</button>
+            </div>
+            <p class="option-hint" id="best-hint"></p>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-xl" id="start-btn" type="button">Start game</button>
+      </div>
+    </section>
+
+    <!-- ============ GAME ============ -->
+    <section class="screen" id="screen-game">
+      <div class="hud">
+        <div class="hud-item"><span class="hud-label">Song</span><span class="hud-value" id="hud-round">1/10</span></div>
+        <div class="hud-item hud-score"><span class="hud-label">Score</span><span class="hud-value" id="hud-score">0</span></div>
+        <div class="hud-item"><span class="hud-label">Streak</span><span class="hud-value" id="hud-streak">0</span></div>
+      </div>
+
+      <div class="stage surface" id="stage">
+        <div class="player">
+          <button class="play-btn" id="play-btn" type="button" aria-label="Play clip">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" class="ring-track"/><circle cx="60" cy="60" r="56" class="ring-fill" id="ring-fill"/></svg>
+            <svg class="icon icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span class="loader" aria-hidden="true"></span>
+          </button>
+          <p class="play-label"><span id="play-label">Play</span> <span class="mono" id="play-dur">0.1s</span></p>
+          <p class="kbd-hint">Press <kbd>Space</kbd> to replay</p>
+        </div>
+
+        <div class="timeline" id="timeline" aria-hidden="true"></div>
+
+        <ol class="attempts" id="attempts"></ol>
+
+        <div class="guess-row">
+          <div class="guess-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="guess-input" type="text" placeholder="Search a song from the playlist…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" />
+            <ul class="suggestions" id="suggestions" role="listbox"></ul>
+          </div>
+          <button class="btn btn-ghost" id="skip-btn" type="button">Skip <span class="mono" id="skip-amt">+0.4s</span></button>
+          <button class="btn btn-primary" id="submit-btn" type="button" disabled>Guess</button>
+        </div>
+
+        <!-- reveal -->
+        <div class="reveal" id="reveal" hidden>
+          <div class="reveal-art-wrap">
+            <img class="reveal-art" id="reveal-art" alt="" />
+            <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="reveal-body">
+            <p class="reveal-verdict" id="reveal-verdict"></p>
+            <h2 class="reveal-title" id="reveal-title"></h2>
+            <p class="reveal-artist" id="reveal-artist"></p>
+            <div class="reveal-points" id="reveal-points"></div>
+            <div class="reveal-actions">
+              <a class="btn btn-ghost" id="reveal-open" target="_blank" rel="noopener">Open in Spotify</a>
+              <button class="btn btn-primary" id="next-btn" type="button">Next song <kbd>↵</kbd></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SUMMARY ============ -->
+    <section class="screen" id="screen-summary">
+      <div class="summary surface">
+        <p class="eyebrow" id="sum-playlist"></p>
+        <div class="sum-score">
+          <span class="sum-number" id="sum-score">0</span>
+          <span class="sum-max" id="sum-max">/ 0</span>
+        </div>
+        <p class="sum-badge" id="sum-badge"></p>
+        <div class="sum-stats">
+          <div><span class="hud-label">Correct</span><span class="hud-value" id="sum-correct">0/0</span></div>
+          <div><span class="hud-label">Best streak</span><span class="hud-value" id="sum-streak">0</span></div>
+          <div><span class="hud-label">Avg. clip</span><span class="hud-value" id="sum-avg">—</span></div>
+        </div>
+        <ol class="sum-list" id="sum-list"></ol>
+        <div class="sum-actions">
+          <button class="btn btn-ghost" id="new-playlist-btn" type="button">New playlist</button>
+          <button class="btn btn-primary" id="again-btn" type="button">Play again</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="config.js"></script>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
