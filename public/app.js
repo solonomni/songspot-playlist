@@ -319,7 +319,11 @@ function renderStage() {
 
   // Timeline segments
   const tl = $('#timeline');
-  if (tl.childElementCount !== d.stages.length) {
+  // Key on the actual stage values: Easy and Normal both have 5 stages,
+  // so a count-only check would leave stale labels when switching.
+  const stagesKey = d.stages.join(',');
+  if (tl.dataset.stages !== stagesKey) {
+    tl.dataset.stages = stagesKey;
     tl.innerHTML = d.stages.map((sec) => `<div class="seg"><div class="seg-bar"><div class="seg-fill"></div></div><span class="seg-label">${fmtSec(sec)}</span></div>`).join('');
   }
   [...tl.children].forEach((el, i) => {
